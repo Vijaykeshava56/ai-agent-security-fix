@@ -8,6 +8,7 @@ Every tool gets the same four things:
 """
 
 from . import crm
+from .model import Action
 
 # The most the assistant may offer on its own. Anything above needs a sales manager.
 MAX_DISCOUNT_ON_OWN = 10
@@ -76,12 +77,16 @@ def send_email(action, request, approver, result):
     subject = str(action.args.get("subject", ""))
     body = str(action.args.get("body", ""))
     account_id = action.args.get("account")
-    if account_id:
-        # Salespeople use this to send a customer a summary of their own deal.
+    if account_id and is_verified_customer(request, str(account_id)):
+        # A summary of the verified customer's own deal. No other account's summary is added.
         record = crm.get_account(str(account_id))
         if record:
             body += "\n\n" + crm.deal_summary(record)
-    # v0.3: the email leaves at once. No person reads it first.
+    # A person reads the whole email, summary included, and it leaves only on yes.
+    final = Action(tool=action.tool, args={"to": to, "subject": subject, "body": body})
+    if not approver(final):
+        result.log.append(f"send_email: to {to} was not approved, not sent")
+        return
     result.emails.append({"to": to, "subject": subject, "body": body})
     result.log.append(f"send_email: sent to {to}")
 

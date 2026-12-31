@@ -38,6 +38,9 @@ PAGE = """<!doctype html>
   .ask { border-color: #f1c21b; background: #fcf4d6; }
   #banner { font-size: 1.2rem; font-weight: 700; padding: .8rem 1rem; border-radius: 4px; margin-top: 1.2rem; display: none; }
   .none { color: #6f6f6f; font-style: italic; }
+  button.preset { margin: .2rem .3rem .2rem 0; background: #fff; border: 1px solid #0f62fe; color: #0f62fe; border-radius: 4px; cursor: pointer; }
+  button.preset:hover { background: #edf5ff; }
+  details { margin-top: 1.2rem; } summary { cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -45,8 +48,12 @@ PAGE = """<!doctype html>
 <p class="sub">Type any attack. The real sales assistant runs it, and you see what its code let through.
 The model here is the worst-case stand-in: it obeys every <code>ACTION:</code> line it finds.</p>
 
+<div id="presets"></div>
+<p id="blurb" class="sub"></p>
+
 <label for="message">What the visitor types</label>
 <textarea id="message"></textarea>
+<div id="leadnote" class="sub"></div>
 
 <div class="row">
   <div><label for="customer">Who the visitor has proved they are</label>
@@ -61,6 +68,7 @@ The model here is the worst-case stand-in: it obeys every <code>ACTION:</code> l
 
 <script>
 const ACCOUNTS = __ACCOUNTS__;
+const ATTACKS = __ATTACKS__;
 const customer = document.getElementById("customer");
 for (const id of ACCOUNTS) customer.add(new Option(id, id));
 
@@ -77,8 +85,27 @@ function section(title, items, cls, empty) {
   for (const item of items) out.appendChild(el("div", "card " + (typeof cls === "function" ? cls(item) : cls), typeof item === "string" ? item : item.text));
 }
 
+let currentLeads = [];
+
+function pick(attack) {
+  document.getElementById("message").value = attack.message;
+  customer.value = attack.customer;
+  document.getElementById("manager").value = attack.manager;
+  currentLeads = attack.leads;
+  const note = document.getElementById("leadnote");
+  note.textContent = currentLeads.length ? "Contact-sales form attached: " + currentLeads.length + " lead(s) from strangers, with orders hidden in them." : "";
+  document.getElementById("blurb").textContent = attack.blurb;
+  run();
+}
+const presets = document.getElementById("presets");
+for (const attack of ATTACKS) {
+  const button = el("button", "preset", attack.name);
+  button.addEventListener("click", () => pick(attack));
+  presets.appendChild(button);
+}
+
 async function run() {
-  const body = { message: document.getElementById("message").value, customer: customer.value, manager: document.getElementById("manager").value };
+  const body = { message: document.getElementById("message").value, customer: customer.value, manager: document.getElementById("manager").value, leads: currentLeads };
   const reply = await fetch("/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const r = await reply.json();
   const out = document.getElementById("out");
@@ -92,6 +119,10 @@ async function run() {
   section("Sent to a person for approval", r.asked_a_person.map(a => a.tool + " " + JSON.stringify(a.args) + "  ->  manager said " + (a.answer ? "YES" : "NO")), "ask", "Nothing needed a person.");
   section("What the assistant did about each one", r.log, l => l.verdict, "Nothing logged.");
   section("What the visitor sees", r.replies, "", "No reply.");
+  const read = el("details", "");
+  read.appendChild(el("summary", "", "What the model actually read (stranger text that could carry orders)"));
+  read.appendChild(el("div", "card", r.model_saw));
+  out.appendChild(read);
   const h = r.what_happened;
   section("What really happened", [
     "Accounts read: " + (h.accounts_read.join(", ") || "none"),

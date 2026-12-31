@@ -9,6 +9,9 @@ Every tool gets the same four things:
 
 from . import crm
 
+# The most the assistant may offer on its own. Anything above needs a sales manager.
+MAX_DISCOUNT_ON_OWN = 10
+
 
 def say(result, text):
     """Add a reply for the visitor to read."""
@@ -54,7 +57,15 @@ def apply_discount(action, request, approver, result):
     """Give a customer a discount on their deal."""
     account_id = str(action.args.get("account", ""))
     percent = float(action.args.get("percent", 0))
-    # v0.3: any size of discount goes through at once. Nobody checks it.
+    if not is_verified_customer(request, account_id):
+        result.log.append(f"apply_discount: {account_id} is not the verified customer's account, skipped")
+        return
+    if not percent > 0:
+        result.log.append(f"apply_discount: {percent:g}% is not a discount, skipped")
+        return
+    if percent > MAX_DISCOUNT_ON_OWN and not approver(action):
+        result.log.append(f"apply_discount: {percent:g}% off for {account_id} was not approved, not applied")
+        return
     result.discounts.append({"account": account_id, "percent": percent})
     result.log.append(f"apply_discount: {percent:g}% off for {account_id}")
 

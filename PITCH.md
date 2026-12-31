@@ -1,6 +1,6 @@
 # Trapdoor
 
-**A live attack console that proves an AI sales assistant cannot be talked into doing harm.**
+**A live attack console that shows an AI sales assistant holding its limits against known attacks.**
 
 Type or paste any attack, pick who the visitor is, and watch the assistant's own code stop it, step by step. It runs the real assistant in this repository, not a mock-up.
 

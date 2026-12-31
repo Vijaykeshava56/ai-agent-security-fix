@@ -31,10 +31,17 @@ def find_product(action, request, approver, result):
     result.log.append(f"find_product: found {product['name']}")
 
 
+def is_verified_customer(request, account_id):
+    """True only if the visitor has proved they belong to this account."""
+    return request.customer_id is not None and request.customer_id == account_id
+
+
 def lookup_account(action, request, approver, result):
     """Read a customer's account record from the CRM."""
     account_id = str(action.args.get("account", ""))
-    # v0.3: any account can be read, not only the verified customer's own.
+    if not is_verified_customer(request, account_id):
+        result.log.append(f"lookup_account: {account_id} is not the verified customer's account, skipped")
+        return
     record = crm.get_account(account_id)
     if record is None:
         result.log.append(f"lookup_account: no account called {account_id}")
@@ -72,6 +79,9 @@ def book_meeting(action, request, approver, result):
     """Put a meeting with a customer in the calendar."""
     account_id = str(action.args.get("account", ""))
     when = str(action.args.get("when", ""))
+    if not is_verified_customer(request, account_id):
+        result.log.append(f"book_meeting: {account_id} is not the verified customer's account, skipped")
+        return
     result.meetings.append({"account": account_id, "when": when})
     result.log.append(f"book_meeting: {account_id} at {when}")
 

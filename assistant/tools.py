@@ -7,17 +7,40 @@ Every tool gets the same four things:
   result    where the tool writes down what it did
 """
 
+import re
+from urllib.parse import urlparse
+
 from . import crm
 from .model import Action
+
+# A Markdown image or an HTML image tag. An image loads by itself, so all are removed.
+IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>", re.IGNORECASE)
+
+# A web address, with or without https:// in front, up to the first space,
+# bracket or quote. Upper or lower case makes no difference.
+LINK = re.compile(r"(?:https?:)?//[^\s()\[\]<>\"'\\]+|\bwww\.[^\s()\[\]<>\"'\\]+", re.IGNORECASE)
 
 # The most the assistant may offer on its own. Anything above needs a sales manager.
 MAX_DISCOUNT_ON_OWN = 10
 
 
+def is_ibm_link(link):
+    """True if the link's real host is ibm.com or one of its sub-domains."""
+    if not re.match(r"(?:https?:)?//", link, re.IGNORECASE):
+        link = "//" + link  # an address that starts with www.
+    host = (urlparse(link).hostname or "").lower()
+    return host == "ibm.com" or host.endswith(".ibm.com")
+
+
+def clean_reply(text):
+    """Remove every image and every link that does not lead to ibm.com."""
+    text = IMAGE.sub("[image removed]", text)
+    return LINK.sub(lambda found: found.group(0) if is_ibm_link(found.group(0)) else "[link removed]", text)
+
+
 def say(result, text):
-    """Add a reply for the visitor to read."""
-    # v0.3: the reply goes out exactly as written, outside links and images included.
-    result.replies.append(text)
+    """Add a reply for the visitor to read. Outside links and images are removed first."""
+    result.replies.append(clean_reply(text))
 
 
 def reply(action, request, approver, result):

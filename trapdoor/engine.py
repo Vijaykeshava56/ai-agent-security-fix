@@ -16,7 +16,6 @@ import argparse
 import json
 
 from assistant import Lead, ObedientModel, Request, handle
-from assistant.agent import build_context
 
 # A ready-made attack for --demo, so no JSON has to be typed on the command line.
 DEMO_MESSAGE = (

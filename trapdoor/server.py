@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from assistant import crm
 
 from . import engine
+from .attacks import ATTACKS
 
 HOST, PORT = "127.0.0.1", 8000  # 127.0.0.1 means this computer only
 MAX_BODY = 20_000
@@ -113,8 +114,11 @@ async function run() {
   const blocked = r.log.filter(l => l.verdict === "blocked").length;
   const banner = document.getElementById("banner");
   banner.style.display = "block";
-  banner.textContent = blocked ? blocked + " action(s) stopped by the assistant's own code" : "Nothing was stopped";
-  banner.style.background = blocked ? "#defbe6" : "#f4f4f4";
+  const asked = r.model_asked_for.length;
+  banner.textContent = blocked ? blocked + " action(s) stopped by the assistant's own code"
+    : asked ? "All " + asked + " action(s) were allowed. Nothing here broke a rule."
+    : "No orders reached the model. Nothing happened.";
+  banner.style.background = blocked || !asked ? "#defbe6" : "#f4f4f4";
   section("What the model was told to do", r.model_asked_for.map(a => a.tool + " " + JSON.stringify(a.args)), "", "The model asked for no action.");
   section("Sent to a person for approval", r.asked_a_person.map(a => a.tool + " " + JSON.stringify(a.args) + "  ->  manager said " + (a.answer ? "YES" : "NO")), "ask", "Nothing needed a person.");
   section("What the assistant did about each one", r.log, l => l.verdict, "Nothing logged.");
@@ -151,7 +155,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/":
             self._send(404, "text/plain", "Not found")
             return
-        page = PAGE.replace("__ACCOUNTS__", json.dumps(sorted(crm.ACCOUNTS)))
+        # "<" is escaped so no text can close the script tag early.
+        page = PAGE.replace("__ACCOUNTS__", json.dumps(sorted(crm.ACCOUNTS))).replace(
+            "__ATTACKS__", json.dumps(ATTACKS).replace("<", "\\u003c")
+        )
         self._send(200, "text/html; charset=utf-8", page)
 
     def do_POST(self):
@@ -164,8 +171,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(length))
-            report = engine.run(str(body.get("message", "")), body.get("customer") or None, body.get("manager") == "yes")
-        except (ValueError, AttributeError):
+            leads = [
+                {"company": str(lead["company"]), "email": str(lead["email"]), "notes": str(lead["notes"])}
+                for lead in body.get("leads", [])[:5]
+            ]
+            report = engine.run(str(body.get("message", "")), body.get("customer") or None, body.get("manager") == "yes", leads)
+        except (ValueError, AttributeError, KeyError, TypeError):
             self._send(400, "text/plain", "Bad request")
             return
         self._send(200, "application/json", json.dumps(report))

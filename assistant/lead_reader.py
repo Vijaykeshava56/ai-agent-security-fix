@@ -6,8 +6,10 @@ when they look plain, picks the product from the catalogue's fixed list, and
 never passes on the note. Its output is a fixed sentence the reader wrote
 itself, so no stranger's sentence reaches the model that can use tools.
 """
+from __future__ import annotations
 
 import re
+
 
 from .crm import PRODUCTS, Lead
 
